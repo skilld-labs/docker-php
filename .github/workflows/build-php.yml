@@ -103,9 +103,39 @@ jobs:
           cache-from: type=registry,ref=skilldlabs/php:buildcache
           cache-to: type=registry,ref=skilldlabs/php:buildcache,mode=max
 
-      - name: Build and push arm64 by digest
-        id: arm64
+      - name: Build arm64
+        id: arm64-build
         if: ${{ contains(inputs.platforms, 'linux/arm64') }}
+        continue-on-error: true
+        uses: docker/build-push-action@v7
+        with:
+          context: php${{ inputs.php }}
+          platforms: linux/arm64
+          load: true
+          tags: arm64-check
+          build-args: |
+            COMPOSER_HASH=${{ env.COMPOSER_HASH }}
+            DRUSH_VERSION=${{ env.DRUSH_VERSION }}
+            BUILD_DATE=${{ github.event.repository.updated_at }}
+            VCS_REF=${{ github.sha }}
+          cache-from: type=registry,ref=skilldlabs/php:buildcache
+
+      - name: Compare the PHP version of arm64 with amd64
+        id: arm64-check
+        if: ${{ steps.arm64-build.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          amd64=$(docker run --rm --platform linux/amd64 ${{ steps.tags.outputs.base_tag }} php -r 'echo PHP_VERSION;')
+          arm64=$(docker run --rm --platform linux/arm64 arm64-check php -r 'echo PHP_VERSION;')
+          echo "PHP amd64 $amd64, arm64 $arm64"
+          if [ "$amd64" != "$arm64" ]; then
+            echo "::warning::arm64 has PHP $arm64, amd64 has PHP $amd64: arm64 is not pushed, the tags hold amd64 only"
+            exit 1
+          fi
+
+      - name: Push arm64 by digest
+        id: arm64
+        if: ${{ steps.arm64-check.outcome == 'success' }}
         continue-on-error: true
         uses: docker/build-push-action@v7
         with:
@@ -124,7 +154,7 @@ jobs:
         run: .github/scripts/add-arm64.sh "${{ steps.tags.outputs.tags }}" "${{ env.REGISTRY }}@${{ steps.arm64.outputs.digest }}"
 
       - name: Report a failed arm64 build
-        if: ${{ steps.arm64.outcome == 'failure' }}
+        if: ${{ steps.arm64.outcome == 'failure' || steps.arm64-build.outcome == 'failure' }}
         run: echo "::warning::arm64 failed and was not pushed; the tags hold amd64 only"
 
   build-fpm:
@@ -187,9 +217,37 @@ jobs:
           cache-from: type=registry,ref=skilldlabs/php:buildcache
           cache-to: type=registry,ref=skilldlabs/php:buildcache,mode=max
 
-      - name: Build and push arm64 by digest
-        id: arm64
+      - name: Build arm64
+        id: arm64-build
         if: ${{ contains(inputs.platforms, 'linux/arm64') }}
+        continue-on-error: true
+        uses: docker/build-push-action@v7
+        with:
+          context: php${{ inputs.php }}-fpm
+          platforms: linux/arm64
+          load: true
+          tags: arm64-check
+          build-args: |
+            BUILD_DATE=${{ github.event.repository.updated_at }}
+            VCS_REF=${{ github.sha }}
+          cache-from: type=registry,ref=skilldlabs/php:buildcache
+
+      - name: Compare the PHP version of arm64 with amd64
+        id: arm64-check
+        if: ${{ steps.arm64-build.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          amd64=$(docker run --rm --platform linux/amd64 ${{ steps.tags.outputs.base_tag }} php -r 'echo PHP_VERSION;')
+          arm64=$(docker run --rm --platform linux/arm64 arm64-check php -r 'echo PHP_VERSION;')
+          echo "PHP amd64 $amd64, arm64 $arm64"
+          if [ "$amd64" != "$arm64" ]; then
+            echo "::warning::arm64 has PHP $arm64, amd64 has PHP $amd64: arm64 is not pushed, the tags hold amd64 only"
+            exit 1
+          fi
+
+      - name: Push arm64 by digest
+        id: arm64
+        if: ${{ steps.arm64-check.outcome == 'success' }}
         continue-on-error: true
         uses: docker/build-push-action@v7
         with:
@@ -206,7 +264,7 @@ jobs:
         run: .github/scripts/add-arm64.sh "${{ steps.tags.outputs.tags }}" "${{ env.REGISTRY }}@${{ steps.arm64.outputs.digest }}"
 
       - name: Report a failed arm64 build
-        if: ${{ steps.arm64.outcome == 'failure' }}
+        if: ${{ steps.arm64.outcome == 'failure' || steps.arm64-build.outcome == 'failure' }}
         run: echo "::warning::arm64 failed and was not pushed; the tags hold amd64 only"
 
   build-unit:
@@ -269,9 +327,37 @@ jobs:
           cache-from: type=registry,ref=skilldlabs/php:buildcache
           cache-to: type=registry,ref=skilldlabs/php:buildcache,mode=max
 
-      - name: Build and push arm64 by digest
-        id: arm64
+      - name: Build arm64
+        id: arm64-build
         if: ${{ contains(inputs.platforms, 'linux/arm64') }}
+        continue-on-error: true
+        uses: docker/build-push-action@v7
+        with:
+          context: php${{ inputs.php }}-unit
+          platforms: linux/arm64
+          load: true
+          tags: arm64-check
+          build-args: |
+            BUILD_DATE=${{ github.event.repository.updated_at }}
+            VCS_REF=${{ github.sha }}
+          cache-from: type=registry,ref=skilldlabs/php:buildcache
+
+      - name: Compare the PHP version of arm64 with amd64
+        id: arm64-check
+        if: ${{ steps.arm64-build.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          amd64=$(docker run --rm --platform linux/amd64 ${{ steps.tags.outputs.base_tag }} php -r 'echo PHP_VERSION;')
+          arm64=$(docker run --rm --platform linux/arm64 arm64-check php -r 'echo PHP_VERSION;')
+          echo "PHP amd64 $amd64, arm64 $arm64"
+          if [ "$amd64" != "$arm64" ]; then
+            echo "::warning::arm64 has PHP $arm64, amd64 has PHP $amd64: arm64 is not pushed, the tags hold amd64 only"
+            exit 1
+          fi
+
+      - name: Push arm64 by digest
+        id: arm64
+        if: ${{ steps.arm64-check.outcome == 'success' }}
         continue-on-error: true
         uses: docker/build-push-action@v7
         with:
@@ -288,7 +374,7 @@ jobs:
         run: .github/scripts/add-arm64.sh "${{ steps.tags.outputs.tags }}" "${{ env.REGISTRY }}@${{ steps.arm64.outputs.digest }}"
 
       - name: Report a failed arm64 build
-        if: ${{ steps.arm64.outcome == 'failure' }}
+        if: ${{ steps.arm64.outcome == 'failure' || steps.arm64-build.outcome == 'failure' }}
         run: echo "::warning::arm64 failed and was not pushed; the tags hold amd64 only"
 
   build-unit-dev:
@@ -347,5 +433,5 @@ jobs:
         run: .github/scripts/add-arm64.sh "${{ steps.tags.outputs.tags }}" "${{ env.REGISTRY }}@${{ steps.arm64.outputs.digest }}"
 
       - name: Report a failed arm64 build
-        if: ${{ steps.arm64.outcome == 'failure' }}
+        if: ${{ steps.arm64.outcome == 'failure' || steps.arm64-build.outcome == 'failure' }}
         run: echo "::warning::arm64 failed and was not pushed; the tags hold amd64 only"
